@@ -47,9 +47,12 @@ const diaBR = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_P
       const [ay, am] = c.ate.split('-').map(Number);
       const fimDoMes = new Date(Date.UTC(ay, am, 0)).toISOString().slice(0, 10);
       const diaEfetivo = (a) => diaBR(a.status === 'enviado' ? a.atualizadoEm : a.enviarEm);
-      const contados = ags.filter((a) => contas.includes(a.criadoPorId) && (String(a.observacoes || '').includes('robo-')
-        ? diaEfetivo(a) >= c.de && diaEfetivo(a) <= fimDoMes
-        : diaBR(a.criadoEm) >= c.de && diaBR(a.criadoEm) <= c.ate));
+      // 01/12 (dono: "agendamentos sem ser do robo, so dela"): mesma regra dos cards de Metricas do painel —
+      // feito pela atendente no periodo da campanha e marcado para sair no periodo; robo e cancelado nao valem.
+      const contados = ags.filter((a) => contas.includes(a.criadoPorId)
+        && !String(a.observacoes || '').includes('robo-')
+        && diaBR(a.criadoEm) >= c.de && diaBR(a.criadoEm) <= c.ate
+        && diaEfetivo(a) >= c.de && diaEfetivo(a) <= fimDoMes);
       const enviados = contados.filter((a) => a.status === 'enviado').length;
       const u = usuarios.find((x) => x.id === id);
       const stories = contas.reduce((t, k) => t + (Number(lanc[k]?.stories) || 0), 0);
