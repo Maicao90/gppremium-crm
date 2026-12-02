@@ -73,13 +73,16 @@ async function salvarFotoAnuncio(adReply: any): Promise<string | null> {
   try {
     let buffer: Buffer | null = null;
     // 01/12 (dono: foto do anuncio borrada): a miniatura embutida e pequena; tenta antes a imagem do link (maior).
-    if (adReply.thumbnailUrl) {
+    // 01/12 noite: a imagem ORIGINAL do anuncio (originalImageUrl) e a de melhor qualidade; depois o link
+    // da miniatura grande (thumbnailUrl); por ultimo a miniatura embutida (50x50).
+    for (const link of [adReply.originalImageUrl, adReply.thumbnailUrl]) {
+      if (buffer || !link) continue;
       try {
-        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
-        const resp = await fetch(adReply.thumbnailUrl, { signal: ctrl.signal });
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+        const resp = await fetch(String(link), { signal: ctrl.signal });
         clearTimeout(t);
         if (resp.ok) { const b = Buffer.from(await resp.arrayBuffer()); if (b.length > 2000) buffer = b; }
-      } catch { /* cai na miniatura */ }
+      } catch { /* tenta o proximo */ }
     }
     if (!buffer && adReply.thumbnail && adReply.thumbnail.length) {
       buffer = Buffer.from(adReply.thumbnail);
