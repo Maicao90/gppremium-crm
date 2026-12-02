@@ -26,12 +26,29 @@ const MIDIAS_DIR = path.join(__dirname, '../../public/midias');
 try { fs.mkdirSync(MIDIAS_DIR, { recursive: true }); } catch (e) {}
 const EXT_POR_TIPO: Record<string, string> = { imagem: 'jpg', video: 'mp4', audio: 'ogg', documento: 'bin', figurinha: 'webp' };
 
+// 01/12: extensao do documento pelo nome do arquivo ou pelo tipo (antes tudo virava .bin e o painel nao abria).
+const EXT_POR_MIME: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'text/plain': 'txt',
+  'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/zip': 'zip',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx' };
+function extDoDocumento(msg: any): string {
+  try {
+    const m = msg?.message || {};
+    const doc = m.documentMessage || m.documentWithCaptionMessage?.message?.documentMessage || {};
+    const doNome = String(doc.fileName || '').match(/\.([A-Za-z0-9]{2,5})$/);
+    if (doNome && doNome[1]) return doNome[1].toLowerCase();
+    const mime = String(doc.mimetype || '').split(';')[0]?.trim().toLowerCase() || '';
+    return EXT_POR_MIME[mime] || 'bin';
+  } catch { return 'bin'; }
+}
+
 // Baixa a mídia de uma mensagem e salva em /public/midias, retornando a URL pública.
 async function baixarMidia(sock: any, msg: any, tipo: string, waId: string): Promise<string | null> {
   try {
     const buffer = await downloadMediaMessage(msg, 'buffer', {}, { logger: console as any, reuploadRequest: sock.updateMediaMessage });
     if (!buffer) return null;
-    const ext = EXT_POR_TIPO[tipo] || 'bin';
+    const ext = tipo === 'documento' ? extDoDocumento(msg) : (EXT_POR_TIPO[tipo] || 'bin');
     const nome = `${(waId || 'm').replace(/[^a-zA-Z0-9]/g, '')}_${Math.floor(Math.random() * 1000000)}.${ext}`;
     fs.writeFileSync(path.join(MIDIAS_DIR, nome), buffer as Buffer);
     return `/midias/${nome}`;
@@ -55,11 +72,17 @@ function getAnuncio(message: any): any {
 async function salvarFotoAnuncio(adReply: any): Promise<string | null> {
   try {
     let buffer: Buffer | null = null;
-    if (adReply.thumbnail && adReply.thumbnail.length) {
+    // 01/12 (dono: foto do anuncio borrada): a miniatura embutida e pequena; tenta antes a imagem do link (maior).
+    if (adReply.thumbnailUrl) {
+      try {
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+        const resp = await fetch(adReply.thumbnailUrl, { signal: ctrl.signal });
+        clearTimeout(t);
+        if (resp.ok) { const b = Buffer.from(await resp.arrayBuffer()); if (b.length > 2000) buffer = b; }
+      } catch { /* cai na miniatura */ }
+    }
+    if (!buffer && adReply.thumbnail && adReply.thumbnail.length) {
       buffer = Buffer.from(adReply.thumbnail);
-    } else if (adReply.thumbnailUrl) {
-      const resp = await fetch(adReply.thumbnailUrl);
-      if (resp.ok) buffer = Buffer.from(await resp.arrayBuffer());
     }
     if (!buffer) return null;
     const nome = `ad_${Math.floor(Math.random() * 1000000000)}.jpg`;
